@@ -1,5 +1,6 @@
 import type { Family } from './types'
 import { childOrder } from './child-order'
+import { effectiveParentages } from './relations'
 export const CARD_WIDTH = 212,
   CARD_HEIGHT = 98,
   COLUMN_GAP = 30,
@@ -13,7 +14,9 @@ function rankedFamily(family: Family): Placement[] {
     .sort((a, b) => a.localeCompare(b, 'nl', { numeric: true }))
   const group = new Map(ids.map((id) => [id, id]))
   const root = (id: string): string => (group.get(id) === id ? id : root(group.get(id)!))
-  const edges = family.parentages.filter((r) => group.has(r.parent) && group.has(r.child))
+  const edges = effectiveParentages(family.parentages, family.partnerships).filter(
+    (r) => group.has(r.parent) && group.has(r.child),
+  )
   function ranks(): Map<string, number> | null {
     const roots = [...new Set(ids.map(root))],
       indegree = new Map(roots.map((id) => [id, 0]))
@@ -92,6 +95,12 @@ function rankedFamily(family: Family): Placement[] {
     }
   }
   return ids.map((id) => positions.get(id)!)
+}
+
+/** Zero-based generations, shared by diagrams and person details. Always
+ * calculate on the full family so filtering cannot renumber generations. */
+export function familyGenerations(family: Family): Map<string, number> {
+  return new Map(rankedFamily(family).map((p) => [p.id, p.generation]))
 }
 
 export const BRANCH_GENERATION_GAP = 240
@@ -369,11 +378,14 @@ export type GenerationRing = { generation: number; radius: number; count: number
 
 /** Generational membership only: parent lines do not influence angular position.
  * A card's diagonal is the spacing unit, keeping cards on and between rings apart. */
-export function layoutGenerationRings(family: Family): {
+export function layoutGenerationRings(
+  family: Family,
+  visibleIds?: ReadonlySet<string>,
+): {
   placements: Placement[]
   rings: GenerationRing[]
 } {
-  const ranked = rankedFamily(family)
+  const ranked = rankedFamily(family).filter((p) => !visibleIds || visibleIds.has(p.id))
   const people = new Map(family.people.map((person) => [person.id, person]))
   const rings: GenerationRing[] = []
   const placements: Placement[] = []

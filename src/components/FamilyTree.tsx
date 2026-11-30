@@ -56,9 +56,11 @@ import {
   layoutBranchingFamily,
   layoutOrganicFamily,
   layoutGenerationRings,
+  familyGenerations,
   CARD_HEIGHT,
   CARD_WIDTH,
 } from '@/lib/layout'
+import { directFamilyIds } from '@/lib/direct-family'
 import { GenerationRings } from './GenerationRings'
 import { useTreeStyle } from './useTreeStyle'
 import { FamilyBrand } from './FamilyBrand'
@@ -208,6 +210,8 @@ function TreeView({
   const growsUpwards = !radial && (preview || organic)
   const [query, setQuery] = useState(''),
     [selected, setSelected] = useState<string | null>(null)
+  const [onlyDirect, setOnlyDirect] = useState(false)
+  const directIds = useMemo(() => directFamilyIds(family), [family])
   const [focusedFamily, setFocusedFamily] = useState<FamilyFocus | null>(null)
   const [keyboardSelection, setKeyboardSelection] = useState(false)
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 })
@@ -229,8 +233,8 @@ function TreeView({
     pending = useRef<Point | null>(null),
     frame = useRef<number | null>(null)
   const ringLayout = useMemo(
-    () => (radial ? layoutGenerationRings(family) : null),
-    [family, radial],
+    () => (radial ? layoutGenerationRings(family, onlyDirect ? directIds : undefined) : null),
+    [family, radial, onlyDirect, directIds],
   )
   const basePlacements = useMemo(
     () =>
@@ -264,10 +268,11 @@ function TreeView({
     canvasRef.current?.style.setProperty('--tree-drift-x', '0px')
     canvasRef.current?.style.setProperty('--tree-drift-y', '0px')
   }, [])
-  const previousStyle = useRef(treeStyle)
+  const viewKey = `${treeStyle}:${radial && onlyDirect}`
+  const previousStyle = useRef(viewKey)
   useEffect(() => {
-    if (previousStyle.current === treeStyle) return
-    previousStyle.current = treeStyle
+    if (previousStyle.current === viewKey) return
+    previousStyle.current = viewKey
     stopPan()
     focusPending.current = true
     let active = true
@@ -311,7 +316,7 @@ function TreeView({
       cancelAnimationFrame(frame)
     }
   }, [
-    treeStyle,
+    viewKey,
     placements,
     selected,
     focusedFamily,
@@ -414,6 +419,7 @@ function TreeView({
   )
   const selectPerson = useCallback(
     (id: string, fromKeyboard = false) => {
+      if (radial && onlyDirect && !directIds.has(id)) setOnlyDirect(false)
       stopPan()
       setKeyboardSelection(fromKeyboard)
       if (id === selected) {
@@ -455,7 +461,18 @@ function TreeView({
           } else focusPending.current = false
         })
     },
-    [flow, placements, stopPan, diagramBounds, selected, focusedFamily, focusFamily],
+    [
+      flow,
+      placements,
+      stopPan,
+      diagramBounds,
+      selected,
+      focusedFamily,
+      focusFamily,
+      radial,
+      onlyDirect,
+      directIds,
+    ],
   )
   const keepInBounds = useCallback(() => {
     const canvas = canvasRef.current
@@ -652,15 +669,17 @@ function TreeView({
       .replace(/[\u0300-\u036f]/g, '')
       .toLocaleLowerCase('nl')
     return q
-      ? family.people.filter((p) =>
-          `${p.name} ${p.birthSurname ?? ''}`
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '')
-            .toLocaleLowerCase('nl')
-            .includes(q),
+      ? family.people.filter(
+          (p) =>
+            (!radial || !onlyDirect || directIds.has(p.id)) &&
+            `${p.name} ${p.birthSurname ?? ''}`
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .toLocaleLowerCase('nl')
+              .includes(q),
         )
       : []
-  }, [family.people, query])
+  }, [family.people, query, radial, onlyDirect, directIds])
   const exitFamilyFocus = useCallback(() => {
     const viewport = flow.getViewport()
     stopPan()
@@ -837,7 +856,7 @@ function TreeView({
             <span className="eyebrow">{siteText(settings.shared.statisticsTitle, settings)}</span>
             <div className="stats">
               <div>
-                <strong>{family.people.length}</strong>
+                <strong>{radial ? placements.length : family.people.length}</strong>
                 <span>personen</span>
               </div>
               <div>
@@ -910,7 +929,9 @@ function TreeView({
             </span>
           </div>
         )}
-        <CompactToolbar label="Stamboomopties">
+        <CompactToolbar
+          label={radial && onlyDirect ? 'Stamboomopties · Directe familie' : 'Stamboomopties'}
+        >
           <div className="tree-layout-toolbar">
             <span>Indeling van de stamboom</span>
             <div className="tree-style-toggle" role="group" aria-label="Indeling van de stamboom">
@@ -936,6 +957,27 @@ function TreeView({
               </button>
             </div>
           </div>
+          {radial && (
+            <div className="generation-filter">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={onlyDirect}
+                  onChange={(event) => {
+                    stopPan()
+                    setOnlyDirect(event.target.checked)
+                    if (event.target.checked && selected && !directIds.has(selected))
+                      setSelected(null)
+                  }}
+                />
+                <span>Alleen directe familie</span>
+              </label>
+              <span>
+                Stamouders en hun nakomelingen · {ringLayout?.placements.length ?? 0} van{' '}
+                {family.people.length} personen
+              </span>
+            </div>
+          )}
           <button className="mobile-help-button" onClick={() => setHelp(true)}>
             <CircleHelp size={16} /> Uitleg over de bediening
           </button>
@@ -1330,6 +1372,7 @@ export function PersonDetail({
   focusOnOpen?: boolean
 }) {
   const settings = useSiteSettings()
+  const generation = useMemo(() => familyGenerations(family).get(person.id), [family, person.id])
   const headingRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (focusOnOpen) headingRef.current?.focus({ preventScroll: true })
@@ -1410,6 +1453,11 @@ export function PersonDetail({
           <h2>{person.name}</h2>
           <LifeStatusIcon status={person.lifeStatus} interactive />
         </div>
+        {generation !== undefined && (
+          <p className="profile-generation">
+            <span className="detail-label">Generatie</span> <strong>{generation + 1}</strong>
+          </p>
+        )}
         {person.birthSurname && (
           <p>
             <span className="detail-label">Achternaam bij geboorte</span> {person.birthSurname}
