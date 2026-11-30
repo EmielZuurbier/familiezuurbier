@@ -1448,16 +1448,23 @@ export function PersonDetail({
           </section>
         )}
         <PersonPortrait person={person} />
-        <PersonAvatar person={person} className="profile-avatar" />
+        <div className="profile-avatar-wrap">
+          <PersonAvatar person={person} className="profile-avatar" />
+          {generation !== undefined && (
+            <span
+              className="profile-generation-badge"
+              role="img"
+              aria-label={`Generatie ${generation + 1}`}
+              title={`Generatie ${generation + 1}`}
+            >
+              <span aria-hidden="true">{generation + 1}</span>
+            </span>
+          )}
+        </div>
         <div className="profile-heading">
           <h2>{person.name}</h2>
           <LifeStatusIcon status={person.lifeStatus} interactive />
         </div>
-        {generation !== undefined && (
-          <p className="profile-generation">
-            <span className="detail-label">Generatie</span> <strong>{generation + 1}</strong>
-          </p>
-        )}
         {person.birthSurname && (
           <p>
             <span className="detail-label">Achternaam bij geboorte</span> {person.birthSurname}
