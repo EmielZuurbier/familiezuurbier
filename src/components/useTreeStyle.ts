@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react'
 import { useSiteSettings } from './SiteSettingsProvider'
 
-export type TreeStyle = 'structured' | 'organic'
+export type TreeStyle = 'structured' | 'organic' | 'generations'
 const key = 'familieboom:tree-style:v1'
 const changeEvent = 'familieboom:tree-style-change'
 let fallback: TreeStyle | undefined
@@ -10,7 +10,9 @@ function snapshot(): TreeStyle | undefined {
   if (fallback) return fallback
   try {
     const saved = localStorage.getItem(key)
-    return saved === 'organic' || saved === 'structured' ? saved : undefined
+    return saved === 'organic' || saved === 'structured' || saved === 'generations'
+      ? saved
+      : undefined
   } catch {
     return undefined
   }

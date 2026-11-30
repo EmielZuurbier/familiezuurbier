@@ -444,11 +444,15 @@ export function organicConnections(family: Family, placements: Placement[]): Org
       (siblings.indexOf(group.id) - (siblings.length - 1) / 2) * Math.min(18, 110 / siblings.length)
     return { x: p.x + CARD_WIDTH / 2 + offset, y: p.y + CARD_HEIGHT + portGap }
   }
+  const forkPoint = (group: Group, child: string): EdgePoint => ({
+    x: group.root.x,
+    y: Math.min(group.hub.y, target(group, child).y + 70),
+  })
   const anchors = [...groups.values()].flatMap((g) => [
     g.root,
     g.exit,
     g.hub,
-    ...[...g.children.keys()].map((id) => target(g, id)),
+    ...[...g.children.keys()].flatMap((id) => [target(g, id), forkPoint(g, id)]),
   ])
   const router = new Router(placements, anchors, lines)
   const ordered = [...groups.values()].sort(
@@ -486,20 +490,36 @@ export function organicConnections(family: Family, placements: Placement[]): Org
     const trunk = router.route([router.node(group.exit)], group.hub, group.id)
     if (!trunk) throw new Error('Er is geen vrije route voor een gezinstak gevonden.')
     addPath([group.root, ...trunk.map((n) => router.point(n))])
-    const available = new Set([router.node(group.hub)])
-    const leaves = new Map<string, string>()
-    const compareChildren = childOrder(family, group.parentIds)
+    // Grow one continuous stem through the reserved central corridor. Every
+    // child branches from a fixed junction on that stem, rather than using a
+    // nearby sibling's connection as the start of its route.
+    const forks = new Map<string, number>()
+    let stemEnd = router.node(group.hub)
     const children = [...group.children.keys()].sort(
-      (a, b) => byId.get(b)!.y - byId.get(a)!.y || compareChildren(a, b),
+      (a, b) => forkPoint(group, b).y - forkPoint(group, a).y || compare(a, b),
     )
     for (const child of children) {
+      let fork = forkPoint(group, child)
+      if (!router.freePoint(fork)) {
+        const x = [...router.xs]
+          .sort((a, b) => Math.abs(a - fork.x) - Math.abs(b - fork.x))
+          .find((x) => router.freePoint({ x, y: fork.y }))
+        if (x !== undefined) fork = { x, y: fork.y }
+      }
+      const route = router.route([stemEnd], fork, group.id)
+      if (!route) throw new Error('Er is geen vrije route voor de stam gevonden.')
+      addPath(route.map((n) => router.point(n)))
+      stemEnd = router.node(fork)
+      forks.set(child, stemEnd)
+    }
+    const leaves = new Map<string, string>()
+    const compareChildren = childOrder(family, group.parentIds)
+    for (const child of children) {
       const end = target(group, child)
-      const route =
-        router.route(available, end, group.id, true) ?? router.route(available, end, group.id)
+      const route = router.route([forks.get(child)!], end, group.id)
       if (!route) throw new Error('Er is geen vrije route voor een familieverbinding gevonden.')
       const path = route.map((n) => router.point(n))
       addPath([...path, { x: end.x, y: end.y - portGap }])
-      route.forEach((n) => available.add(n))
       leaves.set(pointKey({ x: end.x, y: end.y - portGap }), child)
     }
     const descendants = new Map<string, Set<string>>()
@@ -513,8 +533,10 @@ export function organicConnections(family: Family, placements: Placement[]): Org
         cursor = previous.get(cursor)
       }
     }
+    const generation = Math.min(...group.parentIds.map((id) => byId.get(id)!.generation))
+    const baseWidth = Math.max(2.8, 8.5 * 0.68 ** generation)
     const maxDepth = Math.max(1, ...depths.values()),
-      width = (key: string) => 3.4 - (1.4 * (depths.get(key) ?? 0)) / maxDepth
+      width = (key: string) => baseWidth - ((baseWidth - 2) * (depths.get(key) ?? 0)) / maxDepth
     const queue = [rootKey]
     for (let q = 0; q < queue.length; q++) {
       const start = queue[q]

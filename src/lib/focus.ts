@@ -68,3 +68,48 @@ export function stemViewport(
     size,
   )
 }
+
+/** Centre the complete circular diagram, including the card corners and labels. */
+export function generationViewport(radius: number, size: CanvasSize): Viewport {
+  const diameter = Math.max(1, 2 * (radius + Math.hypot(CARD_WIDTH, CARD_HEIGHT) / 2 + 50))
+  return {
+    x: size.width / 2,
+    y: size.height / 2,
+    zoom: Math.max(
+      0.025,
+      Math.min(0.9, (size.width - 64) / diameter, (size.height - 80) / diameter),
+    ),
+  }
+}
+
+/** Show the founders and the first forks, instead of an empty stretch of stem. */
+export function branchViewport(
+  family: Family,
+  placements: Placement[],
+  size: CanvasSize,
+  boundsFallback = placementBounds(placements, UPWARD_BOTTOM_PADDING),
+): Viewport {
+  const roots = stemPlacements(family, placements)
+  const rootIds = new Set(roots.map((p) => p.id))
+  const children = new Set(
+    family.parentages.filter((r) => rootIds.has(r.parent)).map((r) => r.child),
+  )
+  const next = placements.filter((p) => children.has(p.id))
+  if (!next.length) return stemViewport(family, placements, size, boundsFallback)
+  const firstY = Math.max(...next.map((p) => p.y))
+  const ids = new Set(next.filter((p) => p.y >= firstY - 48).map((p) => p.id))
+  for (const pair of family.partnerships) {
+    if (ids.has(pair.personA)) ids.add(pair.personB)
+    if (ids.has(pair.personB)) ids.add(pair.personA)
+  }
+  const bounds = placementBounds([...roots, ...placements.filter((p) => ids.has(p.id))])
+  const zoom = Math.max(
+    0.025,
+    Math.min(0.78, (size.width - 72) / bounds.width, (size.height - 150) / bounds.height),
+  )
+  return {
+    x: size.width / 2 - (bounds.x + bounds.width / 2) * zoom,
+    y: size.height / 2 - (bounds.y + bounds.height / 2) * zoom,
+    zoom,
+  }
+}

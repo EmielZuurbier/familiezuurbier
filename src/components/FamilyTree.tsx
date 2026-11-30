@@ -30,6 +30,7 @@ import {
   Check,
   ChevronRight,
   CircleHelp,
+  CircleDot,
   GitBranch,
   LoaderCircle,
   Network,
@@ -54,15 +55,23 @@ import {
   layoutFamily,
   layoutBranchingFamily,
   layoutOrganicFamily,
+  layoutGenerationRings,
   CARD_HEIGHT,
   CARD_WIDTH,
 } from '@/lib/layout'
+import { GenerationRings } from './GenerationRings'
 import { useTreeStyle } from './useTreeStyle'
 import { FamilyBrand } from './FamilyBrand'
 import { useSiteSettings } from './SiteSettingsProvider'
 import { SidebarHeading } from './SidebarHeading'
 import { siteText } from '@/lib/site-settings'
-import { placementBounds, stemViewport, UPWARD_BOTTOM_PADDING } from '@/lib/focus'
+import {
+  placementBounds,
+  stemViewport,
+  generationViewport,
+  branchViewport,
+  UPWARD_BOTTOM_PADDING,
+} from '@/lib/focus'
 import {
   familyFocusOptions,
   familyFocusPlacements,
@@ -108,6 +117,7 @@ type TreeNode = Node<
 >
 function PersonCard({ data }: NodeProps<TreeNode>) {
   const statusDescriptionId = useId()
+  const generationDescriptionId = useId()
   return (
     <div
       className={`person-card generation-${data.generation % 4} ${data.active ? 'active' : ''} ${data.inFamily ? 'in-family' : ''}`}
@@ -134,8 +144,16 @@ function PersonCard({ data }: NodeProps<TreeNode>) {
         aria-pressed={data.active}
         data-person-id={data.person.id}
         tabIndex={data.outsideFamily ? -1 : 0}
-        aria-describedby={data.person.lifeStatus === 'deceased' ? statusDescriptionId : undefined}
+        aria-describedby={[
+          generationDescriptionId,
+          data.person.lifeStatus === 'deceased' ? statusDescriptionId : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
       >
+        <span id={generationDescriptionId} className="sr-only">
+          Generatie {data.generation + 1}
+        </span>
         <span className="person-top">
           <PersonAvatar person={data.person} />
           <span className="node-actions">
@@ -185,8 +203,9 @@ function TreeView({
   const flow = useReactFlow<TreeNode>()
   const [treeStyle, setTreeStyle] = useTreeStyle()
   const organic = treeStyle === 'organic'
+  const radial = treeStyle === 'generations'
   const preview = layoutVariant === 'upward'
-  const growsUpwards = preview || organic
+  const growsUpwards = !radial && (preview || organic)
   const [query, setQuery] = useState(''),
     [selected, setSelected] = useState<string | null>(null)
   const [focusedFamily, setFocusedFamily] = useState<FamilyFocus | null>(null)
@@ -209,14 +228,20 @@ function TreeView({
     wheelUntil = useRef(0),
     pending = useRef<Point | null>(null),
     frame = useRef<number | null>(null)
+  const ringLayout = useMemo(
+    () => (radial ? layoutGenerationRings(family) : null),
+    [family, radial],
+  )
   const basePlacements = useMemo(
     () =>
-      organic
-        ? layoutOrganicFamily(family)
-        : preview
-          ? layoutBranchingFamily(family)
-          : layoutFamily(family),
-    [family, organic, preview],
+      ringLayout
+        ? ringLayout.placements
+        : organic
+          ? layoutOrganicFamily(family)
+          : preview
+            ? layoutBranchingFamily(family)
+            : layoutFamily(family),
+    [family, organic, preview, ringLayout],
   )
   const placements = useMemo(
     () =>
@@ -263,21 +288,41 @@ function TreeView({
                 size.height * (size.width < 600 ? 0.22 : 0.5) - (person.y + CARD_HEIGHT / 2) * 0.85,
               zoom: 0.85,
             }
-          : growsUpwards
-            ? stemViewport(family, placements, size)
-            : null
-      const update = viewport
-        ? flow.setViewport(viewport, { duration: 350 })
-        : flow.fitView({ padding: 0.17, minZoom: 0.16, maxZoom: 0.85, duration: 350 })
-      void update.finally(() => {
-        if (active) focusPending.current = false
+          : radial
+            ? generationViewport(ringLayout?.rings.at(-1)?.radius ?? 0, size)
+            : growsUpwards
+              ? (organic ? branchViewport : stemViewport)(family, placements, size)
+              : null
+      // Let navigation limits adopt the destination zoom before moving the
+      // camera; otherwise a large zoom-out can be clamped against old limits.
+      if (viewport) setZoom(viewport.zoom)
+      requestAnimationFrame(() => {
+        if (!active) return
+        const update = viewport
+          ? flow.setViewport(viewport, { duration: radial ? 0 : 350 })
+          : flow.fitView({ padding: 0.17, minZoom: 0.16, maxZoom: 0.85, duration: 350 })
+        void update.finally(() => {
+          if (active) focusPending.current = false
+        })
       })
     })
     return () => {
       active = false
       cancelAnimationFrame(frame)
     }
-  }, [treeStyle, placements, selected, focusedFamily, growsUpwards, family, flow, stopPan])
+  }, [
+    treeStyle,
+    placements,
+    selected,
+    focusedFamily,
+    growsUpwards,
+    family,
+    flow,
+    stopPan,
+    radial,
+    ringLayout,
+    organic,
+  ])
   const diagramBounds = useMemo(
     () => placementBounds(placements, growsUpwards ? UPWARD_BOTTOM_PADDING : 0),
     [placements, growsUpwards],
@@ -290,6 +335,25 @@ function TreeView({
         : undefined,
     [navigationBounds, canvasSize, zoom],
   )
+  const fitRings = useCallback(() => {
+    stopPan()
+    focusPending.current = true
+    const canvas = canvasRef.current
+    if (!canvas) {
+      focusPending.current = false
+      return
+    }
+    const viewport = generationViewport(ringLayout?.rings.at(-1)?.radius ?? 0, {
+      width: canvas.clientWidth,
+      height: canvas.clientHeight,
+    })
+    setZoom(viewport.zoom)
+    requestAnimationFrame(() => {
+      void flow.setViewport(viewport, { duration: 0 }).finally(() => {
+        focusPending.current = false
+      })
+    })
+  }, [flow, ringLayout, stopPan])
   const focusStem = useCallback(
     (animate = true) => {
       focusPending.current = true
@@ -304,7 +368,7 @@ function TreeView({
         }
         void flow
           .setViewport(
-            stemViewport(
+            (organic ? branchViewport : stemViewport)(
               family,
               basePlacements,
               { width: canvas.clientWidth, height: canvas.clientHeight },
@@ -317,7 +381,7 @@ function TreeView({
           })
       })
     },
-    [flow, family, basePlacements, stopPan],
+    [flow, family, basePlacements, stopPan, organic],
   )
   const focusFamily = useCallback(
     (group: FamilyFocus) => {
@@ -431,11 +495,12 @@ function TreeView({
           }),
           { duration: 0 },
         )
-      } else keepInBounds()
+      } else if (radial && !selected) fitRings()
+      else keepInBounds()
     })
     observer.observe(canvas)
     return () => observer.disconnect()
-  }, [keepInBounds, focusedFamily, selected, placements, flow, stopPan])
+  }, [keepInBounds, focusedFamily, selected, placements, flow, stopPan, radial, fitRings])
   async function zoomStep(direction: 'in' | 'out') {
     stopPan()
     if (direction === 'in') await flow.zoomIn({ duration: 180 })
@@ -554,6 +619,7 @@ function TreeView({
     [family, placements, growsUpwards, organic, junctions, focusedPaths, focusedFamily, focusedIds],
   )
   const edges: Edge[] = useMemo(() => {
+    if (radial) return []
     if (!organic) return legacyEdges
     const context = focusedFamily
       ? legacyEdges.filter((edge) => edge.className === 'outside-family')
@@ -577,7 +643,7 @@ function TreeView({
         },
       })),
     ]
-  }, [organic, legacyEdges, focusedFamily, routingPending, organicRoutes])
+  }, [organic, legacyEdges, focusedFamily, routingPending, organicRoutes, radial])
   const person = family.people.find((p) => p.id === selected)
   const results = useMemo(() => {
     const q = query
@@ -613,17 +679,29 @@ function TreeView({
     })
   }, [flow, stopPan])
   const reset = useCallback(() => {
+    if (radial) {
+      setSelected(null)
+      fitRings()
+      return
+    }
     stopPan()
     focusPending.current = true
-    setMinimumZoom(0.16)
+    setMinimumZoom(radial || organic ? 0.025 : 0.16)
     setFocusedFamily(null)
     setSelected(null)
     requestAnimationFrame(() => {
-      void flow.fitView({ padding: 0.17, maxZoom: 1, duration: 350 }).finally(() => {
-        focusPending.current = false
-      })
+      void flow
+        .fitView({
+          padding: 0.17,
+          minZoom: radial || organic ? 0.025 : 0.16,
+          maxZoom: 1,
+          duration: 350,
+        })
+        .finally(() => {
+          focusPending.current = false
+        })
     })
-  }, [flow, stopPan])
+  }, [flow, stopPan, radial, organic, fitRings])
   useEffect(() => {
     if (!keyboardSelection || !selected) return
     const frame = requestAnimationFrame(() => {
@@ -712,7 +790,7 @@ function TreeView({
   }, [stopPan, exitFamilyFocus, focusedFamily, selected, help, focusFamily])
   return (
     <main
-      className={`app-shell ${growsUpwards ? 'upward-preview' : ''} ${organic ? 'organic-tree' : ''}`}
+      className={`app-shell ${growsUpwards ? 'upward-preview' : ''} ${organic ? 'organic-tree' : ''} ${radial ? 'generation-tree' : ''}`}
     >
       <aside className="sidebar">
         <FamilyBrand />
@@ -838,13 +916,23 @@ function TreeView({
             <div className="tree-style-toggle" role="group" aria-label="Indeling van de stamboom">
               <button
                 type="button"
-                aria-pressed={!organic}
+                aria-pressed={treeStyle === 'structured'}
                 onClick={() => setTreeStyle('structured')}
               >
                 <Network size={15} /> Overzichtelijk
               </button>
               <button type="button" aria-pressed={organic} onClick={() => setTreeStyle('organic')}>
                 <TreeDeciduous size={15} /> Vrije boom
+              </button>
+              <button
+                type="button"
+                aria-pressed={radial}
+                onClick={() => {
+                  setFocusedFamily(null)
+                  setTreeStyle('generations')
+                }}
+              >
+                <CircleDot size={15} /> Generaties
               </button>
             </div>
           </div>
@@ -955,11 +1043,11 @@ function TreeView({
               panOnScroll
               zoomOnPinch
               preventScrolling
-              minZoom={focusedFamily ? 0.04 : minimumZoom}
+              minZoom={radial ? 0.025 : focusedFamily ? 0.04 : minimumZoom}
               maxZoom={1.65}
-              fitView={!growsUpwards}
-              onInit={growsUpwards ? () => focusStem(false) : undefined}
-              fitViewOptions={{ padding: 0.12, minZoom: 0.65, maxZoom: 1 }}
+              fitView={!growsUpwards && !radial}
+              onInit={radial ? () => fitRings() : growsUpwards ? () => focusStem(false) : undefined}
+              fitViewOptions={{ padding: 0.17, minZoom: radial ? 0.025 : 0.65, maxZoom: 1 }}
               onMove={(_, v) => setZoom(v.zoom)}
               onMoveStart={(event) => {
                 if (event) stopPan()
@@ -967,6 +1055,7 @@ function TreeView({
               deleteKeyCode={null}
               aria-label="Stamboomschema met personen en familieverbindingen"
             >
+              {ringLayout && <GenerationRings rings={ringLayout.rings} />}
               <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#d9dfd5" />
               {!!placements.length && settings.options.minimap && (
                 <MiniMap<TreeNode>
@@ -1011,6 +1100,24 @@ function TreeView({
                   <X size={14} /> Focus sluiten
                 </button>
               </section>
+            ) : radial ? (
+              <div
+                className="generation-guide"
+                data-pan-exempt
+                aria-label="Generaties van binnen naar buiten"
+              >
+                <strong>Van binnen naar buiten</strong>
+                <div>
+                  {ringLayout?.rings.map((ring) => (
+                    <span key={ring.generation}>
+                      <i style={{ background: ring.color }} />
+                      <span>
+                        Generatie {ring.generation + 1} <small>· {ring.count}</small>
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </div>
             ) : (
               <div className="canvas-label" data-pan-exempt>
                 <span className="status-dot" /> {generations} generaties in verbinding
@@ -1129,7 +1236,7 @@ function TreeView({
                 Gebruik de pijltjestoetsen om te verplaatsen, met Shift voor grotere stappen. Enter
                 selecteert de dichtstbijzijnde persoon. Bij een geselecteerde persoon ga je omhoog
                 naar een ouder, omlaag naar een kind en links of rechts naar broers, zussen of
-                partners. Dit volgt de familiebanden in beide indelingen. Escape sluit de selectie.
+                partners. Dit volgt de vastgelegde familiebanden. Escape sluit de selectie.
               </p>
               <p>
                 Klik op een naam voor meer informatie. Zolang een kaart geselecteerd is, volgt het
@@ -1142,8 +1249,10 @@ function TreeView({
               </p>
               <p>
                 <strong>Indeling:</strong> kies Overzichtelijk voor vaste generatierijen of Vrije
-                boom voor opwaartse, verspringende takken. Je keuze blijft in deze browser bewaard.
-                Gezin in beeld houdt in beide standen maximaal vier kaarten per rij.
+                boom voor een stam met opeenvolgende familietakken. Generaties toont de eerste
+                generatie op de binnenste ring en latere generaties op ringen daaromheen, zonder
+                relatielijnen. Je keuze blijft in deze browser bewaard. Gezin in beeld is
+                beschikbaar bij Overzichtelijk en Vrije boom en houdt maximaal vier kaarten per rij.
               </p>
               <p>
                 Gebruik de zoomknoppen en <Maximize size={13} /> om het overzicht terug te halen.
@@ -1159,7 +1268,7 @@ function TreeView({
               onSelect={selectPerson}
               focusOnOpen={!keyboardSelection}
               eventsBase={persistent ? '/' : preview ? '/voorvertoning' : '/voorbeeld'}
-              onFocusFamily={focusFamily}
+              onFocusFamily={radial ? undefined : focusFamily}
               onClose={() => {
                 if (focusedFamily) focusFamily(focusedFamily)
                 else {
@@ -1172,12 +1281,23 @@ function TreeView({
         </div>
         <footer className="workspace-footer">
           <div className="legend">
-            <span>
-              <i className="parent-line" /> Ouder & kind
-            </span>
-            <span>
-              <i className="partner-line" /> Partnerschap
-            </span>
+            {radial ? (
+              ringLayout?.rings.map((ring) => (
+                <span key={ring.generation}>
+                  <i className="generation-dot" style={{ background: ring.color }} />
+                  Generatie {ring.generation + 1} <small>({ring.count})</small>
+                </span>
+              ))
+            ) : (
+              <>
+                <span>
+                  <i className="parent-line" /> Ouder & kind
+                </span>
+                <span>
+                  <i className="partner-line" /> Partnerschap
+                </span>
+              </>
+            )}
           </div>
           <span className="desktop-instruction">
             <MousePointer2 size={13} /> Sleep of gebruik de pijltjestoetsen · klik op een naam

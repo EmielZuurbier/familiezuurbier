@@ -3561,3 +3561,88 @@ svg {
     max-width: calc(100% - 20px);
   }
 }
+
+.generation-rings {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+  z-index: -1;
+}
+.generation-tree .canvas {
+  background: var(--background, #f7f8f2);
+}
+.generation-tree .react-flow__background {
+  opacity: 0.25;
+}
+.legend .generation-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.generation-tree .legend {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.generation-tree .legend small {
+  opacity: 0.7;
+}
+@media (max-width: 760px) {
+  .tree-layout-toolbar {
+    flex-wrap: wrap;
+  }
+  .tree-style-toggle {
+    flex-wrap: wrap;
+  }
+  .generation-tree .workspace-footer .legend {
+    font-size: 9px;
+    gap: 5px 12px;
+  }
+}
+.generation-guide {
+  position: absolute;
+  z-index: 5;
+  top: 18px;
+  left: 28px;
+  max-width: calc(100% - 48px);
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 3px 14px #243e3010;
+  color: var(--muted);
+  font-size: 10px;
+  pointer-events: none;
+}
+.generation-guide > strong {
+  display: block;
+  color: var(--green);
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.generation-guide > div {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px 16px;
+}
+.generation-guide > div > span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.generation-guide i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.generation-guide small {
+  opacity: 0.8;
+}
+@media (max-width: 760px) {
+  .generation-guide {
+    top: 12px;
+    left: 12px;
+    padding: 10px 12px;
+  }
+}

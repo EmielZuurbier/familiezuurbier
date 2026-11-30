@@ -8,7 +8,7 @@ import {
 } from '../src/lib/family-focus'
 import { childOrder } from '../src/lib/child-order'
 import type { Family } from '../src/lib/types'
-import { placementBounds } from '../src/lib/focus'
+import { placementBounds, branchViewport } from '../src/lib/focus'
 import { organicConnections } from '../src/lib/organic-connections'
 
 function largeFamily(): Family {
@@ -108,16 +108,57 @@ describe('Vrije boom', () => {
         const children = [...(pair.children ?? [])].sort(
           childOrder(family, [pair.personA, pair.personB]),
         )
-        for (let start = 0; start < children.length; start += 3) {
-          const row = children.slice(start, start + 3).map((id) => byId.get(id)!)
+        for (let start = 0; start < children.length; start += 2) {
+          const row = children.slice(start, start + 2).map((id) => byId.get(id)!)
           for (let i = 1; i < row.length; i++) expect(row[i - 1].x).toBeLessThan(row[i].x)
-          if (start >= 3) {
-            const previous = children.slice(start - 3, start).map((id) => byId.get(id)!)
+          if (start >= 2) {
+            const previous = children.slice(start - 2, start).map((id) => byId.get(id)!)
             expect(Math.max(...row.map((p) => p.y + CARD_HEIGHT))).toBeLessThan(
               Math.min(...previous.map((p) => p.y)),
             )
           }
         }
+      }
+    }
+  })
+  it('houdt een doorlopende stam vrij en laat latere generaties op eigen zijtakken groeien', () => {
+    const family = largeFamily(),
+      positions = layoutOrganicFamily(family)
+    const byId = new Map(positions.map((p) => [p.id, p]))
+    const rootX = (byId.get('a')!.x + byId.get('b')!.x + CARD_WIDTH) / 2
+    for (const p of positions.filter((p) => p.generation > 0))
+      expect(p.x + CARD_WIDTH < rootX - 20 || p.x > rootX + 20).toBe(true)
+    const routes = organicConnections(family, positions)
+    const rootStem = routes.filter((r) => r.kind === 'parentage' && r.group === 'pair:ab')
+    const stemPoints = rootStem.flatMap((r) => r.points).filter((p) => Math.abs(p.x - rootX) < 0.01)
+    const highestChild = Math.min(...family.partnerships[0].children!.map((id) => byId.get(id)!.y))
+    expect(Math.min(...stemPoints.map((p) => p.y))).toBeLessThanOrEqual(
+      highestChild + CARD_HEIGHT + 100,
+    )
+    expect(Math.max(...rootStem.map((r) => r.startWidth))).toBe(8.5)
+    for (const child of family.partnerships[0].children!) {
+      const pair = family.partnerships.find((p) => p.personA === child)!
+      expect(routes.some((r) => r.group === `pair:${pair.id}` && r.kind === 'parentage')).toBe(true)
+    }
+  })
+  it('toont bij het openen de stam én de eerste zijtakken', () => {
+    const family = largeFamily(),
+      positions = layoutOrganicFamily(family)
+    const children = positions.filter((p) => family.partnerships[0].children!.includes(p.id))
+    const firstY = Math.max(...children.map((p) => p.y))
+    const first = positions.filter(
+      (p) => p.generation === 0 || (p.generation === 1 && p.y >= firstY - 48),
+    )
+    for (const size of [
+      { width: 994, height: 516 },
+      { width: 390, height: 690 },
+    ]) {
+      const view = branchViewport(family, positions, size)
+      for (const p of first) {
+        expect(p.x * view.zoom + view.x).toBeGreaterThanOrEqual(30)
+        expect((p.x + CARD_WIDTH) * view.zoom + view.x).toBeLessThanOrEqual(size.width - 30)
+        expect(p.y * view.zoom + view.y).toBeGreaterThanOrEqual(50)
+        expect((p.y + CARD_HEIGHT) * view.zoom + view.y).toBeLessThanOrEqual(size.height - 50)
       }
     }
   })
@@ -281,26 +322,31 @@ describe('Vrije boom', () => {
       }
   })
   it('maakt bij een resterende kruising een echte onderbreking in de onderste lijn', () => {
+    const order = [2, 1, 3, 4, 0]
     const family: Family = {
-      people: ['a', 'b', 'c', 'd'].map((id) => ({
-        id,
+      people: Array.from({ length: 10 }, (_, i) => ({
+        id: String(i),
         name: '',
         birth: {},
         death: {},
         lifeStatus: 'unknown',
       })),
       partnerships: [],
-      parentages: [
-        { id: 'ac', parent: 'a', child: 'c' },
-        { id: 'bd', parent: 'b', child: 'd' },
-      ],
+      parentages: Array.from({ length: 5 }, (_, i) => ({
+        id: `r${i}`,
+        parent: String(i),
+        child: String(i + 5),
+      })),
     }
-    const edges = organicConnections(family, [
-      { id: 'a', x: 0, y: 500, generation: 0 },
-      { id: 'b', x: 600, y: 500, generation: 0 },
-      { id: 'c', x: 600, y: 0, generation: 1 },
-      { id: 'd', x: 0, y: 0, generation: 1 },
-    ])
+    const edges = organicConnections(
+      family,
+      family.people.map((p, i) => ({
+        id: p.id,
+        x: (i < 5 ? i : order[i - 5]) * 800,
+        y: i < 5 ? 2000 : 0,
+        generation: i < 5 ? 0 : 1,
+      })),
+    )
     const interrupted = edges.filter((e) => e.gaps.length)
     expect(interrupted.length).toBeGreaterThan(0)
     for (const edge of interrupted) {

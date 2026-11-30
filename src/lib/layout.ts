@@ -214,14 +214,13 @@ export function layoutBranchingFamily(family: Family, organic = false): Placemen
       block.children.reduce((sum, child) => sum + measure(child), 0) +
       Math.max(0, block.children.length - 1) * BRANCH_GAP
     if (organic && block.children.length) {
-      for (let index = 0; index < block.children.length; index += 3)
-        block.rows.push(block.children.slice(index, index + 3))
+      for (let index = 0; index < block.children.length; index += 2)
+        block.rows.push(block.children.slice(index, index + 2))
       block.span = Math.max(
         block.width,
-        ...block.rows.map(
-          (row) =>
-            row.reduce((sum, child) => sum + child.span, 0) + (row.length - 1) * BRANCH_GAP + 120,
-        ),
+        // Reserve a central corridor for the whole parent block. Each side
+        // contains complete descendant branches; no card can obstruct its stem.
+        block.width + 160 + 2 * Math.max(...block.children.map((child) => child.span)),
       )
       block.height =
         CARD_HEIGHT +
@@ -244,16 +243,13 @@ export function layoutBranchingFamily(family: Family, organic = false): Placemen
     const placeBranch = (block: Block, center: number, y: number) => {
       planned.set(block.key, { x: center, y })
       let consumed = 0
-      block.rows.forEach((row, rowIndex) => {
-        // Fold whole subtrees, rather than scattering individual generations.
-        // A reserved rectangle keeps a family's descendants inside its branch.
-        const sway = block.rows.length > 1 ? (rowIndex % 2 ? -1 : 1) * 54 : 0
-        let x = center - rowWidth(row) / 2 + sway
-        for (const child of row) {
-          const lift = 28 + stableOffset(child.key) + Math.sin((x - center) / 340) * 10
-          placeBranch(child, x + child.span / 2, y - CARD_HEIGHT - 150 - consumed - lift)
-          x += child.span + BRANCH_GAP
-        }
+      block.rows.forEach((row) => {
+        row.forEach((child, index) => {
+          const side = index === 0 ? -1 : 1
+          const branchCenter = center + side * (block.width / 2 + 80 + child.span / 2)
+          const lift = 20 + stableOffset(child.key)
+          placeBranch(child, branchCenter, y - CARD_HEIGHT - 190 - consumed - lift)
+        })
         consumed += Math.max(...row.map((child) => child.height)) + 56 + 150
       })
     }
@@ -361,9 +357,61 @@ export function layoutFamily(family: Family): Placement[] {
   }))
 }
 
-/** Grow upwards in shelves of at most three complete family branches. Partners
- * stay together; birth order runs left to right, then onto the next higher shelf.
- * Shared-parent constraints and collision clearance apply across every branch. */
+/** A stem grows through a reserved central corridor. At each height at most
+ * two complete family branches grow to either side, oldest first. Descendants
+ * repeat the same structure inside their own reserved branch territory. */
 export function layoutOrganicFamily(family: Family): Placement[] {
   return layoutBranchingFamily(family, true)
+}
+
+export const GENERATION_COLORS = ['#365b49', '#8e6c40', '#537d8c', '#927080', '#7a8350', '#756c99']
+export type GenerationRing = { generation: number; radius: number; count: number; color: string }
+
+/** Generational membership only: parent lines do not influence angular position.
+ * A card's diagonal is the spacing unit, keeping cards on and between rings apart. */
+export function layoutGenerationRings(family: Family): {
+  placements: Placement[]
+  rings: GenerationRing[]
+} {
+  const ranked = rankedFamily(family)
+  const people = new Map(family.people.map((person) => [person.id, person]))
+  const rings: GenerationRing[] = []
+  const placements: Placement[] = []
+  const diagonal = Math.hypot(CARD_WIDTH, CARD_HEIGHT)
+  const labelGap = 0.65
+  const generations = [...new Set(ranked.map((p) => p.generation))].sort((a, b) => a - b)
+  const step = Math.max(
+    diagonal + 100,
+    ...generations.map(
+      (generation) =>
+        (ranked.filter((p) => p.generation === generation).length * (diagonal + 30)) /
+        ((generation + 1) * (2 * Math.PI - labelGap)),
+    ),
+  )
+  for (const generation of generations) {
+    const members = ranked
+      .filter((p) => p.generation === generation)
+      .sort(
+        (a, b) =>
+          (people.get(a.id)?.name ?? '').localeCompare(people.get(b.id)?.name ?? '', 'nl') ||
+          compareId(a.id, b.id),
+      )
+    const radius = step * (generation + 1)
+    rings.push({
+      generation,
+      radius,
+      count: members.length,
+      color: GENERATION_COLORS[generation % GENERATION_COLORS.length],
+    })
+    members.forEach((person, index) => {
+      const angle =
+        -Math.PI / 2 + labelGap / 2 + ((index + 0.5) * (2 * Math.PI - labelGap)) / members.length
+      placements.push({
+        ...person,
+        x: Math.cos(angle) * radius - CARD_WIDTH / 2,
+        y: Math.sin(angle) * radius - CARD_HEIGHT / 2,
+      })
+    })
+  }
+  return { placements, rings }
 }
