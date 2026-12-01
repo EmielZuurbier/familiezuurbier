@@ -3840,3 +3840,227 @@ svg {
     padding-bottom: 32px;
   }
 }
+
+/* Place context stays next to the map, never hidden inside the mobile sidebar. */
+.map-explorer {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+.map-place-panel {
+  width: 270px;
+  flex: 0 0 270px;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  scrollbar-width: thin;
+}
+.map-place-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px 16px 12px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.map-place-top > div {
+  min-width: 0;
+}
+.map-place-top h3 {
+  font: 400 20px/1.3 var(--serif);
+  margin: 7px 0;
+  overflow-wrap: anywhere;
+}
+.map-place-top .eyebrow {
+  font-size: 8px;
+}
+.map-place-top p {
+  color: var(--muted);
+  font-size: 10px;
+  margin: 0;
+}
+.map-place-people {
+  padding: 8px 12px 12px;
+}
+.map-place-people .map-person {
+  min-height: 42px;
+}
+.map-stage.has-detail .map-explorer {
+  flex-direction: column;
+}
+.map-stage.has-detail .map-place-panel {
+  width: 100%;
+  flex: 0 0 auto;
+  max-height: min(230px, 35dvh);
+  border-left: 0;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 1200px) {
+  .map-explorer {
+    flex-direction: column;
+  }
+  .map-place-panel {
+    width: 100%;
+    flex: 0 0 auto;
+    max-height: min(230px, 35dvh);
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+.app-settings {
+  display: none;
+}
+@media (max-width: 760px) {
+  .analytics-settings {
+    display: none;
+  }
+  .app-settings {
+    display: inline-flex;
+    position: relative;
+  }
+  .app-settings-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    min-height: 40px;
+    color: var(--green);
+    border-radius: 6px;
+  }
+  .app-settings-trigger[aria-expanded='true'] {
+    background: var(--line);
+  }
+  .app-settings-trigger:focus-visible,
+  .app-settings-menu :is(a, button):focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+  }
+  .app-settings-menu {
+    position: absolute;
+    z-index: 50;
+    right: 0;
+    top: calc(100% + 6px);
+    width: 230px;
+    max-width: calc(100vw - 24px);
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 8px 30px #243e3026;
+    background: var(--surface);
+  }
+  .app-settings-menu strong {
+    display: block;
+    padding: 8px 10px;
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .app-settings-menu :is(a, button) {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 9px;
+    padding: 12px 10px;
+    font-size: 12px;
+    color: var(--green);
+    text-align: left;
+    border-radius: 6px;
+  }
+  .app-settings-menu :is(a, button):hover {
+    background: var(--paper);
+  }
+  .app-shell .sidebar-bottom > a[href='/admin'],
+  .app-shell .map-sidebar-bottom > a[href='/admin'] {
+    display: none;
+  }
+  .family-access-page {
+    width: 100%;
+    padding: 24px 16px 40px;
+  }
+  .family-access-page :is(.invite-card, .members-card) {
+    min-width: 0;
+    padding: 18px;
+  }
+  .family-access-page .invite-card form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 18px;
+  }
+  .invite-card :is(.invite-field, .invite-input, .primary) {
+    width: 100%;
+    min-width: 0;
+  }
+  .invite-card input {
+    font-size: 16px;
+  }
+  .members-card li > div:first-child,
+  .members-card .member-actions {
+    width: 100%;
+  }
+  .members-card .member-actions {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .members-card .member-actions button {
+    min-height: 40px;
+    text-align: left;
+    white-space: normal;
+  }
+  .map-stage {
+    flex-direction: column;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .map-stage .map-explorer {
+    flex: 1 0 0;
+    min-height: 260px;
+  }
+  .map-stage .map-explorer.has-place {
+    min-height: 350px;
+  }
+  .map-stage .family-map-area {
+    min-height: 170px;
+  }
+  .map-stage.has-detail .map-explorer {
+    flex: 0 0 auto;
+    height: min(400px, 48dvh);
+  }
+  .map-stage > .detail-panel {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: min(520px, 65dvh);
+    min-height: 300px;
+    max-height: none;
+    flex: 0 0 auto;
+  }
+  .map-stage .map-place-panel {
+    max-height: min(200px, 30dvh);
+  }
+  .map-stage.has-detail .map-place-panel {
+    max-height: 160px;
+  }
+  .map-place-top {
+    padding: 12px 14px 10px;
+  }
+  .map-place-top h3 {
+    font-size: 18px;
+    margin: 4px 0;
+  }
+  .map-stage.has-detail .mapboxgl-ctrl-bottom-left,
+  .map-stage.has-detail .mapboxgl-ctrl-bottom-right {
+    bottom: 0;
+  }
+  .map-stage.has-detail .map-fit-button {
+    display: inline-flex;
+  }
+}

@@ -12,7 +12,6 @@ export function MapCanvas({
   points,
   focused,
   focusRequest,
-  hasDetail,
   settled,
   viewKey,
   onSelect,
@@ -22,7 +21,6 @@ export function MapCanvas({
   points: MapPoint[]
   focused: string | null
   focusRequest: number
-  hasDetail: boolean
   settled: boolean
   viewKey: string
   onSelect: (key: string) => void
@@ -162,14 +160,11 @@ export function MapCanvas({
           top: 40,
           left: 30,
           right: 30,
-          bottom:
-            hasDetail && window.matchMedia('(max-width:760px)').matches
-              ? map.current.getContainer().clientHeight * 0.55 + 20
-              : 40,
+          bottom: 40,
         },
         duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600,
       })
-  }, [focused, focusRequest, hasDetail, points, ready])
+  }, [focused, focusRequest, points, ready])
 
   return (
     <div className="family-map-area" aria-label="Kaart met woonplaatsen en geboorteplaatsen">

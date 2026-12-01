@@ -41,7 +41,7 @@ export function BirthdayCalendar({
 }) {
   const settings = useSiteSettings()
   const [year, setYear] = useState(today.year),
-    [month, setMonth] = useState<number | null>(null)
+    [month, setMonth] = useState<number | null>(today.month)
   const [query, setQuery] = useState(''),
     [status, setStatus] = useState('all'),
     [selected, setSelected] = useState<string | null>(null)
@@ -173,7 +173,9 @@ export function BirthdayCalendar({
             <p>Fictieve personen met verzonnen geboortedatums.</p>
           </div>
         )}
-        <CompactToolbar label={`Kalenderopties · ${year}`}>
+        <CompactToolbar
+          label={`Kalenderopties · ${month ? birthdayMonths[month - 1] : 'Hele jaar'} ${year}`}
+        >
           <div className="birthday-toolbar">
             <div className="birthday-year">
               <button
@@ -230,15 +232,15 @@ export function BirthdayCalendar({
                 <option value="unknown">Levensstatus onbekend</option>
               </select>
             </label>
-            {(year !== today.year || month !== null) && (
+            {(year !== today.year || month !== today.month) && (
               <button
                 className="birthday-reset"
                 onClick={() => {
                   setYear(today.year)
-                  setMonth(null)
+                  setMonth(today.month)
                 }}
               >
-                Dit jaar
+                Deze maand
               </button>
             )}
             {settings.options.calendarExport && (

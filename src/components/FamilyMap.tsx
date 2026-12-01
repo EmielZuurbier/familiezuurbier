@@ -71,6 +71,8 @@ export function FamilyMap({
   const [attempt, setAttempt] = useState(0)
   const [lookupError, setLookupError] = useState('')
   const groupElements = useRef(new Map<string, HTMLElement>())
+  const placeHeading = useRef<HTMLHeadingElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
   const mapReady = useCallback(() => setReady(true), [])
 
   useEffect(() => {
@@ -137,6 +139,8 @@ export function FamilyMap({
   const loading = groups.some(
     (group) => !lookups[group.key] || lookups[group.key].state === 'loading',
   )
+  const focusedPoint = points.find((point) => focused && point.keys.includes(focused))
+  const focusedGroup = focusedPoint?.group ?? groups.find((group) => group.key === focused)
   const plotted = new Set(points.flatMap((point) => point.group.people.map((p) => p.id))).size
   const person = family.people.find((person) => person.id === selected)
   const q = normalizePlace(query)
@@ -161,13 +165,28 @@ export function FamilyMap({
       setFocused(key)
       setFocusRequest((n) => n + 1)
       setSelected(null)
-      setListOpen(true)
+      setQuery('')
+      setListOpen(false)
+      requestAnimationFrame(() => placeHeading.current?.focus({ preventScroll: true }))
     },
     [setFocused, setSelected],
   )
   useEffect(() => {
-    if (focused) groupElements.current.get(focused)?.scrollIntoView({ block: 'nearest' })
+    if (focused && (listOpen || window.matchMedia('(min-width:761px)').matches))
+      groupElements.current.get(focused)?.scrollIntoView({ block: 'nearest' })
   }, [focused, listOpen])
+  useEffect(() => {
+    if (!selected || !window.matchMedia('(max-width:760px)').matches) return
+    const frame = requestAnimationFrame(() =>
+      stage.current?.querySelector('.detail-panel')?.scrollIntoView({
+        block: 'nearest',
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'instant'
+          : 'smooth',
+      }),
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [selected])
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -409,44 +428,76 @@ export function FamilyMap({
             ))}
           </fieldset>
         </CompactToolbar>
-        <div className={`tree-stage map-stage ${person ? 'has-detail' : ''}`}>
-          {token ? (
-            <MapCanvas
-              token={token}
-              points={points}
-              focused={focused}
-              focusRequest={focusRequest}
-              hasDetail={!!person}
-              settled={!loading}
-              viewKey={layers.join(',')}
-              onSelect={selectPlace}
-              onReady={mapReady}
-            />
-          ) : (
-            <div className="map-unconfigured">
-              <MapPin size={36} />
-              <h3>De kaart is nog niet ingesteld</h3>
-              <p>
-                Vraag de beheerder om de kaart te activeren. De personenlijst is al beschikbaar.
-              </p>
-            </div>
-          )}
-          {(!layers.length || (ready && !groups.length)) && (
-            <div className="map-empty-state">
-              <h3>{layers.length ? 'Nog geen plaatsen ingevuld' : 'Kies een kaartlaag'}</h3>
-              <p>
-                {layers.length
-                  ? 'Vul bij een persoon een plaats in voor de gekozen kaartlaag. Daarna verschijnt die op deze kaart.'
-                  : 'Zet huidige woonplaats, geboorteplaats of beide lagen aan.'}
-              </p>
-              {!!layers.length &&
-                (viewer !== 'family' ? (
-                  <Link href="/admin">Plaatsen invullen →</Link>
-                ) : (
-                  <p>Een beheerder kan de plaatsen toevoegen.</p>
-                ))}
-            </div>
-          )}
+        <div ref={stage} className={`tree-stage map-stage ${person ? 'has-detail' : ''}`}>
+          <div className={`map-explorer ${focusedGroup ? 'has-place' : ''}`}>
+            {token ? (
+              <MapCanvas
+                token={token}
+                points={points}
+                focused={focused}
+                focusRequest={focusRequest}
+                settled={!loading}
+                viewKey={layers.join(',')}
+                onSelect={selectPlace}
+                onReady={mapReady}
+              />
+            ) : (
+              <div className="map-unconfigured">
+                <MapPin size={36} />
+                <h3>De kaart is nog niet ingesteld</h3>
+                <p>
+                  Vraag de beheerder om de kaart te activeren. De personenlijst is al beschikbaar.
+                </p>
+              </div>
+            )}
+            {(!layers.length || (ready && !groups.length)) && (
+              <div className="map-empty-state">
+                <h3>{layers.length ? 'Nog geen plaatsen ingevuld' : 'Kies een kaartlaag'}</h3>
+                <p>
+                  {layers.length
+                    ? 'Vul bij een persoon een plaats in voor de gekozen kaartlaag. Daarna verschijnt die op deze kaart.'
+                    : 'Zet huidige woonplaats, geboorteplaats of beide lagen aan.'}
+                </p>
+                {!!layers.length &&
+                  (viewer !== 'family' ? (
+                    <Link href="/admin">Plaatsen invullen →</Link>
+                  ) : (
+                    <p>Een beheerder kan de plaatsen toevoegen.</p>
+                  ))}
+              </div>
+            )}
+            {focusedGroup && (
+              <section
+                className="map-place-panel"
+                aria-label={`Personen bij ${focusedGroup.label}`}
+              >
+                <header className="map-place-top">
+                  <div>
+                    <span className="eyebrow">GEKOZEN PLAATS</span>
+                    <h3 ref={placeHeading} tabIndex={-1}>
+                      {focusedPoint?.place.label ?? focusedGroup.label}
+                    </h3>
+                    <p role="status">
+                      {mapLayers.find((layer) => layer.id === focusedGroup.layer)?.label} ·{' '}
+                      {focusedGroup.people.length}{' '}
+                      {focusedGroup.people.length === 1 ? 'persoon' : 'personen'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Plaatsinformatie sluiten"
+                    onClick={() => setFocused(null)}
+                  >
+                    <X size={17} />
+                  </button>
+                </header>
+                <div className="map-place-people">
+                  {focusedGroup.people.map((p) => personButton(p, focusedGroup.key))}
+                </div>
+              </section>
+            )}
+          </div>
           {person && (
             <PersonDetail
               key={person.id}

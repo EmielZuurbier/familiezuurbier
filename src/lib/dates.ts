@@ -11,6 +11,17 @@ export function dateError(date: PartialDate): string | undefined {
   if (month && day && day > new Date(Date.UTC(year ?? 2000, month, 0)).getUTCDate())
     return 'Deze dag bestaat niet in deze maand.'
 }
+/** Older dates first. Partial dates follow known parts of the same year/month;
+ * without a valid year a date cannot establish someone's birth order. */
+export function compareBirthDates(left: PartialDate, right: PartialDate): number {
+  const key = (date: PartialDate) =>
+    date.year && !dateError(date) ? [date.year, date.month ?? 13, date.day ?? 32] : [Infinity, 0, 0]
+  const a = key(left),
+    b = key(right)
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]
+  return 0
+}
+
 const months = [
   'januari',
   'februari',

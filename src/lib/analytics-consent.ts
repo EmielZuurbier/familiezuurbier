@@ -2,6 +2,7 @@ export type AnalyticsChoice = 'granted' | 'denied'
 export type AnalyticsState = AnalyticsChoice | 'unknown' | 'pending'
 export const ANALYTICS_CHOICE_LIFETIME = 180 * 24 * 60 * 60 * 1000
 export const ANALYTICS_CHOICE_EVENT = 'familieboom:analytics-choice'
+export const ANALYTICS_OPEN_EVENT = 'familieboom:analytics-open'
 export const analyticsChoiceKey = (containerId: string) =>
   `familieboom:analytics-choice:v1:${containerId}`
 export type AnalyticsRecord = { version: 1; choice: AnalyticsChoice; expiresAt: number }

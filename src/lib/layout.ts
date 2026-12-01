@@ -1,5 +1,6 @@
 import type { Family } from './types'
 import { childOrder } from './child-order'
+import { compareBirthDates } from './dates'
 import { effectiveParentages } from './relations'
 export const CARD_WIDTH = 212,
   CARD_HEIGHT = 98,
@@ -374,6 +375,7 @@ export function layoutOrganicFamily(family: Family): Placement[] {
 }
 
 export const GENERATION_COLORS = ['#365b49', '#8e6c40', '#537d8c', '#927080', '#7a8350', '#756c99']
+export const GENERATION_LABEL_WIDTH = 276
 export type GenerationRing = { generation: number; radius: number; count: number; color: string }
 
 /** Generational membership only: parent lines do not influence angular position.
@@ -390,10 +392,11 @@ export function layoutGenerationRings(
   const rings: GenerationRing[] = []
   const placements: Placement[] = []
   const diagonal = Math.hypot(CARD_WIDTH, CARD_HEIGHT)
-  const labelGap = 0.65
+  const labelGap = Math.PI / 3
   const generations = [...new Set(ranked.map((p) => p.generation))].sort((a, b) => a - b)
   const step = Math.max(
     diagonal + 100,
+    CARD_WIDTH + GENERATION_LABEL_WIDTH + 32,
     ...generations.map(
       (generation) =>
         (ranked.filter((p) => p.generation === generation).length * (diagonal + 30)) /
@@ -405,6 +408,7 @@ export function layoutGenerationRings(
       .filter((p) => p.generation === generation)
       .sort(
         (a, b) =>
+          compareBirthDates(people.get(a.id)?.birth ?? {}, people.get(b.id)?.birth ?? {}) ||
           (people.get(a.id)?.name ?? '').localeCompare(people.get(b.id)?.name ?? '', 'nl') ||
           compareId(a.id, b.id),
       )
@@ -417,7 +421,9 @@ export function layoutGenerationRings(
     })
     members.forEach((person, index) => {
       const angle =
-        -Math.PI / 2 + labelGap / 2 + ((index + 0.5) * (2 * Math.PI - labelGap)) / members.length
+        -Math.PI / 2 +
+        labelGap / 2 +
+        (index * (2 * Math.PI - labelGap)) / Math.max(1, members.length - 1)
       placements.push({
         ...person,
         x: Math.cos(angle) * radius - CARD_WIDTH / 2,

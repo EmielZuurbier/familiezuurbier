@@ -4,6 +4,7 @@ import Script from 'next/script'
 import { BarChart3, Settings2 } from 'lucide-react'
 import {
   ANALYTICS_CHOICE_EVENT,
+  ANALYTICS_OPEN_EVENT,
   analyticsBootstrap,
   analyticsChoiceKey,
   readAnalyticsRecord,
@@ -57,6 +58,25 @@ export function AnalyticsConsent({ containerId }: { containerId: string }) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const settingsRef = useRef<HTMLButtonElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const returnFocus = useRef<HTMLButtonElement | null>(null)
+  const restoreFocus = () => {
+    const fallback = window.matchMedia('(max-width:760px)').matches
+      ? document.querySelector<HTMLButtonElement>('.app-settings-trigger')
+      : settingsRef.current
+    ;(returnFocus.current?.isConnected ? returnFocus.current : fallback)?.focus()
+  }
+  useEffect(() => {
+    const open = (event: Event) => {
+      returnFocus.current =
+        event instanceof CustomEvent && event.detail?.returnFocus instanceof HTMLButtonElement
+          ? event.detail.returnFocus
+          : null
+      setSettingsOpen(true)
+      requestAnimationFrame(() => headingRef.current?.focus())
+    }
+    window.addEventListener(ANALYTICS_OPEN_EVENT, open)
+    return () => window.removeEventListener(ANALYTICS_OPEN_EVENT, open)
+  }, [])
   const banner = state === 'unknown' || settingsOpen
   const bootstrap = analyticsBootstrap(containerId, state)
   useEffect(() => {
@@ -92,7 +112,7 @@ export function AnalyticsConsent({ containerId }: { containerId: string }) {
     setSettingsOpen(false)
     if (choice === 'denied' && started.size > 0) {
       stopMeasurements()
-    } else requestAnimationFrame(() => settingsRef.current?.focus())
+    } else requestAnimationFrame(restoreFocus)
   }
   if (state === 'pending') return null
   return (
@@ -140,7 +160,7 @@ export function AnalyticsConsent({ containerId }: { containerId: string }) {
                   className="analytics-close"
                   onClick={() => {
                     setSettingsOpen(false)
-                    requestAnimationFrame(() => settingsRef.current?.focus())
+                    requestAnimationFrame(restoreFocus)
                   }}
                 >
                   Sluiten
@@ -155,6 +175,7 @@ export function AnalyticsConsent({ containerId }: { containerId: string }) {
           type="button"
           className="analytics-settings"
           onClick={() => {
+            returnFocus.current = null
             setSettingsOpen(true)
             requestAnimationFrame(() => headingRef.current?.focus())
           }}

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { CARD_HEIGHT, CARD_WIDTH, layoutFamily, layoutGenerationRings } from '../src/lib/layout'
+import {
+  CARD_HEIGHT,
+  CARD_WIDTH,
+  GENERATION_LABEL_WIDTH,
+  layoutFamily,
+  layoutGenerationRings,
+} from '../src/lib/layout'
 import { generationViewport } from '../src/lib/focus'
 import { demoFamily } from '../src/lib/demo'
 import type { Family } from '../src/lib/types'
@@ -58,6 +64,34 @@ describe('Generaties in concentrische ringen', () => {
       rings: [],
     })
   })
+  it('plaatst geboortedatums van oud naar jong met de klok mee, beginnend op één uur', () => {
+    const family: Family = {
+      people: [
+        { id: 'unknown', name: 'Zonder datum', birth: {} },
+        { id: 'young', name: 'A jong', birth: { year: 1980, month: 4, day: 2 } },
+        { id: 'partial', name: 'B gedeeltelijk', birth: { year: 1920 } },
+        { id: 'old', name: 'Z oud', birth: { year: 1920, month: 4, day: 2 } },
+        { id: 'invalid', name: 'Ongeldig', birth: { year: 1910, month: 20 } },
+      ].map((p) => ({ ...p, death: {}, lifeStatus: 'unknown' })),
+      parentages: [],
+      partnerships: [],
+    }
+    const { placements, rings } = layoutGenerationRings(family)
+    expect(placements.map((p) => p.id)).toEqual(['old', 'partial', 'young', 'invalid', 'unknown'])
+    const start = -Math.PI / 3
+    const angles = placements.map((p) => {
+      const angle = Math.atan2(p.y + CARD_HEIGHT / 2, p.x + CARD_WIDTH / 2)
+      return angle < start - 0.000001 ? angle + 2 * Math.PI : angle
+    })
+    expect(angles[0]).toBeCloseTo(start)
+    for (let i = 1; i < angles.length; i++) expect(angles[i]).toBeGreaterThan(angles[i - 1])
+    expect(angles.at(-1)).toBeCloseTo(start + (5 * Math.PI) / 3)
+    expect(
+      Math.hypot(placements[0].x + CARD_WIDTH / 2, placements[0].y + CARD_HEIGHT / 2),
+    ).toBeCloseTo(rings[0].radius)
+    const filtered = layoutGenerationRings(family, new Set(['young', 'old']))
+    expect(filtered.placements.map((p) => p.id)).toEqual(['old', 'young'])
+  })
   it('centreert het volledige ringoverzicht op mobiel en desktop', () => {
     for (const size of [
       { width: 994, height: 516 },
@@ -68,6 +102,25 @@ describe('Generaties in concentrische ringen', () => {
       expect(view.y).toBe(size.height / 2)
       expect(7000 * view.zoom).toBeLessThan(size.width - 40)
       expect(7000 * view.zoom).toBeLessThan(size.height - 40)
+    }
+  })
+  it('houdt de generatietitel ook bij kleine families vrij van kaarten', () => {
+    for (const count of [2, 3, 7]) {
+      const family: Family = {
+        people: demoFamily.people.slice(0, count),
+        parentages: [],
+        partnerships: [],
+      }
+      const { placements, rings } = layoutGenerationRings(family)
+      const label = { left: -GENERATION_LABEL_WIDTH / 2, top: -rings[0].radius - 38 }
+      for (const p of placements) {
+        expect(
+          p.x + CARD_WIDTH <= label.left ||
+            p.x >= label.left + GENERATION_LABEL_WIDTH ||
+            p.y + CARD_HEIGHT <= label.top ||
+            p.y >= label.top + 76,
+        ).toBe(true)
+      }
     }
   })
 })

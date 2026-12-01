@@ -1,6 +1,6 @@
 'use client'
 import { ViewportPortal } from '@xyflow/react'
-import { CARD_HEIGHT, CARD_WIDTH, type GenerationRing } from '@/lib/layout'
+import { CARD_HEIGHT, CARD_WIDTH, GENERATION_LABEL_WIDTH, type GenerationRing } from '@/lib/layout'
 
 export function GenerationRings({ rings }: { rings: GenerationRing[] }) {
   const band = Math.hypot(CARD_WIDTH, CARD_HEIGHT) + 46
@@ -34,9 +34,9 @@ export function GenerationRings({ rings }: { rings: GenerationRing[] }) {
               strokeDasharray="5 10"
             />
             <rect
-              x={-138}
+              x={-GENERATION_LABEL_WIDTH / 2}
               y={-ring.radius - 38}
-              width={276}
+              width={GENERATION_LABEL_WIDTH}
               height={76}
               rx={18}
               fill="var(--surface)"

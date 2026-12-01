@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { AppSettingsMenu } from './AppSettingsMenu'
 import { LogOut, Users } from 'lucide-react'
 export type FamilyViewer = 'administrator' | 'family'
 export function FamilyAccountControls({ viewer }: { viewer?: FamilyViewer }) {
@@ -34,43 +35,53 @@ export function FamilyAccountControls({ viewer }: { viewer?: FamilyViewer }) {
   }, [viewer])
   if (viewer === 'administrator')
     return (
-      <a className="admin-link family-access-link" href="/toegang">
-        <Users size={16} />
-        Familietoegang beheren
-      </a>
+      <>
+        <AppSettingsMenu viewer={viewer} />
+        <a
+          className="admin-link family-access-link"
+          href="/toegang"
+          aria-label="Familietoegang beheren"
+        >
+          <Users size={16} />
+          Familietoegang beheren
+        </a>
+      </>
     )
   if (viewer !== 'family') return null
   return (
-    <div className="family-session-controls">
-      <span className="family-reader-label">Alleen kijken</span>
-      <button
-        className="admin-link"
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true)
-          setError('')
-          try {
-            const response = await fetch('/api/familie/logout', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: '{}',
-            })
-            if (!response.ok) throw new Error()
-            window.location.replace('/inloggen')
-          } catch {
-            setError('Uitloggen is niet gelukt. Probeer opnieuw.')
-            setBusy(false)
-          }
-        }}
-      >
-        <LogOut size={16} />
-        {busy ? 'Even geduld…' : 'Uitloggen'}
-      </button>
-      {error && (
-        <span className="auth-error" role="alert">
-          {error}
-        </span>
-      )}
-    </div>
+    <>
+      <AppSettingsMenu viewer={viewer} />
+      <div className="family-session-controls">
+        <span className="family-reader-label">Alleen kijken</span>
+        <button
+          className="admin-link"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true)
+            setError('')
+            try {
+              const response = await fetch('/api/familie/logout', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: '{}',
+              })
+              if (!response.ok) throw new Error()
+              window.location.replace('/inloggen')
+            } catch {
+              setError('Uitloggen is niet gelukt. Probeer opnieuw.')
+              setBusy(false)
+            }
+          }}
+        >
+          <LogOut size={16} />
+          {busy ? 'Even geduld…' : 'Uitloggen'}
+        </button>
+        {error && (
+          <span className="auth-error" role="alert">
+            {error}
+          </span>
+        )}
+      </div>
+    </>
   )
 }
