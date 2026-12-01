@@ -375,7 +375,7 @@ export const SiteSettings: GlobalConfig = {
               type: 'group',
               admin: {
                 description:
-                  'Wordt alleen geladen na de toegangscontrole van een familiepagina. Verstuur geen namen, geboortedata of andere familiegegevens naar je meetdienst.',
+                  'Wordt op familiepagina’s pas na uitdrukkelijke toestemming voor metingen geladen. Bezoekers kunnen hun keuze wijzigen via Meetinstellingen. Richt alleen statistieken voor verbetering in; verstuur geen namen, geboortedata of familiegegevens.',
               },
               fields: [
                 checkbox('enabled', 'Google Tag Manager inschakelen', defaults.tracking.enabled),

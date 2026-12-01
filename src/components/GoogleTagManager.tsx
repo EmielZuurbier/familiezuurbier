@@ -1,14 +1,10 @@
-import Script from 'next/script'
-
 import { getSiteSettings } from '@/lib/get-site-settings'
+import { AnalyticsConsent } from './AnalyticsConsent'
 
-/** Only mounted by family views, after their access check. */
+/** Only mounted by family views, after their access check. The client gate
+ * loads no Google script until the visitor has opted into measurements. */
 export async function GoogleTagManager() {
   const { tracking } = await getSiteSettings()
   if (!tracking.enabled || !tracking.containerId) return null
-  return (
-    <Script id="google-tag-manager" strategy="afterInteractive">
-      {`(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${tracking.containerId}');`}
-    </Script>
-  )
+  return <AnalyticsConsent containerId={tracking.containerId} />
 }
